@@ -4,6 +4,7 @@
 
 // Library includes
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
@@ -79,7 +80,7 @@ StringMap mPostQueryString;
 void readGetData()
 {
 	const char* query = getenv( QUERY_STRING );
-	if ( !query ) {
+	if ( query == nullptr ) {
 		// ups
 		return;
 	}
@@ -110,28 +111,28 @@ void readPostData()
 	}
 
 	auto* contentLength = getenv( CONTENT_LENGTH );
-	if ( !contentLength ) {
+	if ( contentLength == nullptr ) {
 		// no CONTENT_LENGTH received
 		return;
 	}
 
-	const auto length = atol( contentLength );
+	const auto length = strtol( contentLength, nullptr, 10 );
 	if ( length <= 0 ) {
 		// invalid length received
 		return;
 	}
 
 	std::string postdata;
-	char buffer[ 4096 ];
+	std::array<char, 4096> buffer{};
 
 	// don't trust CONTENT_LENGTH, only allocate what has really been sent
 	while ( postdata.size() < static_cast<size_t>( length ) ) {
-		const auto count = fread( buffer, 1, std::min( sizeof( buffer ), static_cast<size_t>( length ) - postdata.size() ), stdin );
+		const auto count = fread( buffer.data(), 1, std::min( buffer.size(), static_cast<size_t>( length ) - postdata.size() ), stdin );
 		if ( count == 0 ) {
 			break;
 		}
 
-		postdata.append( buffer, count );
+		postdata.append( buffer.data(), count );
 	}
 
 	mPostQueryString.insert( std::make_pair( std::string( "REQUEST" ), postdata ) );

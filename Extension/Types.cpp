@@ -3,7 +3,11 @@
 #include "Types.h"
 
 // Library includes
-#include <cstring>
+#include <algorithm>
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <sstream>
 
 // Project includes
 #include "Defines.h"
@@ -75,60 +79,63 @@ StringMap mPostQueryString;
 
 void readGetData()
 {
-	char *query = getenv( QUERY_STRING );
-	if ( !query ) {
+	const char* query = getenv( QUERY_STRING );
+	if ( query == nullptr ) {
 		// ups
 		return;
 	}
 
-	std::list<char*> stringlist;
+	// work on a copy, the environment must not be modified
+	std::stringstream stream{ std::string( query ) };
+	std::string parameter;
 
-	char* base = strtok( query, "&" );
-	while ( base != nullptr ) {
-		stringlist.push_back( base );
+	while ( std::getline( stream, parameter, '&' ) ) {
+		const auto separator = parameter.find( '=' );
+		const auto key = parameter.substr( 0, separator );
 
-		base = strtok( nullptr, "&" );
-	}
-
-	for ( auto it = stringlist.rbegin(); it != stringlist.rend(); ++it ) {
-		char* key = strtok( (*it), "=" );
-		char* value = strtok( nullptr, "" );
-
-		std::string strvalue;
-		if ( value ) {
-			strvalue = std::string( value );
+		if ( key.empty() ) {
+			// parameter without a name
+			continue;
 		}
 
-		mGetQueryString.insert( std::make_pair(	std::string( key ), UriDecode( strvalue ) ) );
+		// the last value wins if a parameter is set more than once
+		mGetQueryString[ key ] = separator != std::string::npos ? UriDecode( parameter.substr( separator + 1 ) ) : "";
 	}
 }
 
 void readPostData()
 {
+	if ( mPostQueryString.find( "REQUEST" ) != mPostQueryString.end() ) {
+		// stdin can only be read once
+		return;
+	}
+
 	auto* contentLength = getenv( CONTENT_LENGTH );
-	if ( !contentLength ) {
+	if ( contentLength == nullptr ) {
 		// no CONTENT_LENGTH received
 		return;
 	}
 
-	auto length = static_cast<unsigned long>( atol( contentLength ) );
+	const auto length = strtol( contentLength, nullptr, 10 );
 	if ( length <= 0 ) {
 		// invalid length received
 		return;
 	}
 
-	auto* postdata = static_cast<char*>( malloc( length + 1 ) );
-	if ( !postdata ) {
-		exit( EXIT_FAILURE );
+	std::string postdata;
+	std::array<char, 4096> buffer{};
+
+	// don't trust CONTENT_LENGTH, only allocate what has really been sent
+	while ( postdata.size() < static_cast<size_t>( length ) ) {
+		const auto count = fread( buffer.data(), 1, std::min( buffer.size(), static_cast<size_t>( length ) - postdata.size() ), stdin );
+		if ( count == 0 ) {
+			break;
+		}
+
+		postdata.append( buffer.data(), count );
 	}
 
-	if ( !fgets( postdata, length + 1, stdin ) ) {
-		exit( EXIT_FAILURE );
-	}
-
-	mPostQueryString.insert( std::make_pair( std::string( "REQUEST" ), std::string( postdata ) ) );
-
-	free( postdata );
+	mPostQueryString.insert( std::make_pair( std::string( "REQUEST" ), postdata ) );
 }
 
 /*

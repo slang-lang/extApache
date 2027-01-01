@@ -54,15 +54,22 @@ public:
 
 			Symbol* symbol = this->resolve(var, false);
 			if ( !symbol ) {
+				start = end;
 				continue;	// skip not-existing symbols
 			}
 			if ( symbol->getSymbolType() != Symbol::IType::ObjectSymbol ) {
+				start = end;
 				continue;	// skip symbols with wrong type
 			}
 
 			auto* tmp = dynamic_cast<Runtime::Object*>(symbol);
 
-			param_text.replace(start, end - start + 1, tmp->getValue().toStdString());
+			auto value = tmp->getValue().toStdString();
+
+			param_text.replace(start, end - start + 1, value);
+
+			// don't look for variables inside of the inserted value
+			start += value.size();
 		}
 
 		std::cout << param_text << std::endl;
